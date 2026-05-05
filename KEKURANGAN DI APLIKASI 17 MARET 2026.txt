@@ -1,0 +1,102 @@
+1. Card biru yang paket dipilih ngambil nya dari users bukan dari tagihan agar Ketika tagihan di hapus tidak hilang (Sudahh)
+
+2. Dibagian upgrade kalo paket yang dipilih sesuai sama yang sekarang  button nya berubah menjadi (Paket anda saat ini ) dan yang lainnya masih   "Pilih" (Sudahhh)
+
+- Fitur Download Barcode belum berfungsi (Sudahhh)
+
+3. Bagian Profile belum bisa melakukan update(Sudahhh)
+
+4. Untuk di Management pelanggan Ketika mau nambah pelanggan harus disesuaikan paket langganan nya dengan yang ada di Handphone Paket yang tersedia apa saja  (DONEE)
+
+5. Paket Jika upgrade MBPS nya jangan double jadi nya gakebaca  (DONEEE) (Coba nanti flow nya yang bener admin bikin tagihan dan dibayaar dari sisi pelanggan dan masuk ga ke pemasukkan)
+
+(Jadinya pake system bayar dulu diawal baru nambah mbps nya )
+
+6. Notifikasi Ada kan khusus pelanggan siapa gitu ("Horee kenaikan packet telah berhasil ") (ADMIN) (DONEEE)
+
+Setelah Customer melakukan pembayaran langsung upload bukti transfer 
+Nah habistu tetep aja muncul di dashboard harusnya di (Request Kenaikan Bandwidth) atau ga kirim ke WhatsApp (ADMIN) (DONEEE)
+
+
+7. CRUD di tambah pelanggan (DONEE)
+
+8. Login Harus bisa login walaupun create akun dari menu dashboard admin (DONEEEEE)
+= Siap, Haikal! Sekarang kita fokus ke Admin Web. Supaya kamu bisa mendaftarkan pelanggan tanpa membuat kamu (sebagai Admin) ter-log out dari dashboard, kita akan gunakan teknik Secondary App.
+
+Tanpa teknik ini, setiap kali kamu panggil createUserWithEmailAndPassword, sesi login kamu akan tertimpa oleh user baru tersebut.
+
+
+9.Login di dashboard admin (DONEEEEE) (admin)
+
+10 Dibagian atas nya belum keliatan username yang mana yang login di admin nya (Admin) (DONEE)
+
+
+11. Barcode sesuaikan dengan barcode A lika (Mobile) (Belumm)
+
+
+12. Harus ada validasi di setiap TextField input (DONEEEE) (admin)
+	- Validasi TextField di menu Tagihan (AMAN)
+	- Data pemasukkan di pemasukkan lainnya jika diinput huruf masa masih bisa (AMAN) 
+	- Data Pengeluaran Juga belum ada validasi diinput pengeluarannya (AMAN)
+	- Data Pelanggan Input nya juga beluma ada validasi (AMAN)
+	- Manajemen Hak akses / Data admin dibagian nama nya masih belum ada validasi (AMAN)
+	- Ticketing belum ada validasi(AMAN)
+	- Kelola FAQ kalo misal udah ada 1 ya jangan bisa lagi (AMAN)
+	- Kelola Notifikasi juga judulnya harusnya number (AMAN)
+
+KALAU DIANTRA SALAH SATUNYA ADA YANG KOSONG TIDAK BISA DI SUBMIT HARUSNYA 
+- INVENTARIS PERANGKAT (DONE)
+- DATA PEMASUKKAN (DONE)
+- MANAJEMEN TEKNISI(DONE)
+-TICKETING(DONE)
+
+
+13. Speedtest (Hapus) (Mobile)(DONE))
+
+14. Dibagian Mobile (Habis melakukan pembayaran harusnya ada logo pembayaran sukses (DONEE) (mobile)
+
+15. Di bagian Pembayaran "Sudah Lunas" harusnya tampilannya beda (DONEE) (mobile)
+
+16. Menunggu persetujuan juga harusnya tampilannya beda (DONEEE) (mobile)
+
+Seharusnya bikin collection baru "Paket"
+
+17. Kalau upgrade paket juga dihilangkan dulu Mbps nya biar bisa kebaca di aplikasi nya di bagian upgrade paket nya (DONE) (admin)
+
+18. Kalau pembayaran di tolak harusnya muncul lagi di belum dibayar dan mengirim notifkasi bahwa pembayaaran ditolak (DONEE)
+ 
+20. Kalau Admin memilih pemasukkan lain harusnya di database nya bukan "Bulan tagihan " Namun " Bulan Pemassukkan (Belum)
+
+21. Sesuaikan Tipe Data pada Saat masuk ke database (Belum)
+
+22. Ubah ke konsep MVC kalau keburu (Belum)
+
+19 Session jadi harus login dulu baru bisa masuk ke dashboard (Belum)
+
+
+permasalahannya tadi adalah di dropdown nya itu dia mengirim data paket yang ada Mbps nya sedangkan kalua  ada Tulisan mbps nya masuk ke dalam database itu tidak akn terbaaca thats why di bagian upgrade paket nya itu jadi tidak terbaca paket yang aktif yang mana 
+
+
+
+
+
+
+
+
+
+
+
+Sistem Pascabayar 
+- Pelanggan mengajukan terlebih dahulu 
+- Admin Approval di dashboard admin dan approval nya itu system akan    
+  mengubah data paket yang ada di koleksi users
+- Setelah itu langsung update di dashboard pelanggan 
+- Muncul notifikasi Horee!! Paket sudah di upgrade Silahkan coba    pengalaman baru anda dalam ber internet. Untuk tagihan per bulan depan dan selanjut nya adalah Rp.......
+
+PR nya adalah 
+
+- harus buat satu fitur lagi untuk dibagian dashboard admin ("Request Upgrade Data")
+- Notifikasi harus bisa Kirim Notif Khusus ke satu pelanggan
+
+- Sistem Pembayaran Langsung 
+
