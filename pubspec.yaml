@@ -35,6 +35,8 @@ dependencies:
   # Pastikan paket lainnya juga sejajar
  
   # Package Pendukung
+   # HTTP request ke Laravel
+
   cupertino_icons: ^1.0.8  
   get: ^4.6.6
   image_picker: ^1.1.2
@@ -60,6 +62,7 @@ dependencies:
   # Download & Image Gallery Saver
   gal: ^2.2.0
   dio: ^5.3.1
+  shared_preferences: ^2.5.5
 dev_dependencies:
   flutter_test:
     sdk: flutter

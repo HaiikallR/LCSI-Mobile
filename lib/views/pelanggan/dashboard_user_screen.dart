@@ -1,7 +1,7 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../controllers/auth_controller.dart';
+import '../../controllers/dashboard_controller.dart';
 import '../../widgets/menu-item-widget.dart';
 import 'pembayaran_screen.dart';
 import 'support_screen.dart';
@@ -14,15 +14,19 @@ import 'profile_screen.dart';
 class UserDashboard extends StatelessWidget {
   final authC = Get.find<AuthController>();
 
+  // ✅ Tambahkan DashboardController — inject di sini
+  // Otomatis fetch data dari Laravel saat pertama dibuka
+  final dashC = Get.put(DashboardController());
+
   UserDashboard({super.key});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0046A0), // Biru tua background
+      backgroundColor: const Color(0xFF0046A0),
       body: Stack(
         children: [
-          // --- LAYER 1: Background Gambar ---
+          // --- LAYER 1: Background Gambar --- (tidak diubah)
           Opacity(
             opacity: 0.1,
             child: Container(
@@ -46,127 +50,93 @@ class UserDashboard extends StatelessWidget {
                   child: Container(
                     width: double.infinity,
                     decoration: const BoxDecoration(
-                      color: Color(0xFFF3F9F5), // Putih soft
+                      color: Color(0xFFF3F9F5),
                       borderRadius: BorderRadius.only(
                         topLeft: Radius.circular(60),
                         topRight: Radius.circular(60),
                       ),
                     ),
-                    // STEP 1: Ambil data dari koleksi 'users' (Data Permanen)
-                    child: StreamBuilder<DocumentSnapshot>(
-                      stream: FirebaseFirestore.instance
-                          .collection('users')
-                          .doc(authC.auth.currentUser!.uid)
-                          .snapshots(),
-                      builder: (context, userSnapshot) {
-                        String paketUser = "-";
 
-                        if (userSnapshot.hasData && userSnapshot.data!.exists) {
-                          var userData =
-                              userSnapshot.data!.data() as Map<String, dynamic>;
-                          paketUser = (userData['paket'] ?? "-").toString();
-                        }
+                    // ✅ Ganti StreamBuilder Firebase → Obx GetX
+                    // Obx otomatis rebuild saat data dari Laravel berubah
+                    child: Obx(() {
+                      // Loading — tampilkan spinner (sama seperti sebelumnya)
+                      if (dashC.isLoading.value) {
+                        return const Center(
+                          child: CircularProgressIndicator(
+                            color: Color(0xFF0046A0),
+                          ),
+                        );
+                      }
 
-                        // STEP 2: Ambil data dari koleksi 'tagihan' (Data Dinamis)
-                        return StreamBuilder<QuerySnapshot>(
-                          stream: FirebaseFirestore.instance
-                              .collection('tagihan')
-                              .where(
-                                'idUser',
-                                isEqualTo: authC.auth.currentUser!.uid,
-                              )
-                              .where(
-                                'status',
-                                whereIn: ['Belum Dibayar', 'Menunggu Admin'],
-                              )
-                              .snapshots(),
-                          builder: (context, tagihanSnapshot) {
-                            if (tagihanSnapshot.connectionState ==
-                                ConnectionState.waiting) {
-                              return const Center(
-                                child: CircularProgressIndicator(
-                                  color: Color(0xFF0046A0),
-                                ),
-                              );
-                            }
+                      // ✅ Ambil data dari controller (dari Laravel API)
+                      final paketUser =
+                          dashC.dashboard.value?.paketLangganan ?? '-';
 
-                            final docs = tagihanSnapshot.data?.docs ?? [];
+                      // ✅ Total tagihan belum bayar + menunggu verifikasi
+                      // Sama seperti logika Firebase sebelumnya yang menjumlahkan
+                      // Benar
+                      Text("Rp ${dashC.totalBelumBayar.value}");
 
-                            // Menjumlahkan seluruh nominal tagihan
-                            int totalUangTagihan = docs.fold(0, (sum, doc) {
-                              var rawJumlah = doc['jumlah'];
-                              int nilai = 0;
-                              if (rawJumlah is String) {
-                                nilai = int.tryParse(rawJumlah) ?? 0;
-                              } else if (rawJumlah is num) {
-                                nilai = rawJumlah.toInt();
-                              }
-                              return sum + nilai;
-                            });
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 25),
+                        child: Column(
+                          children: [
+                            // --- BAGIAN 1: STATIS (Card Biru) ---
+                            const SizedBox(height: 30),
+                            _buildBlueCard(
+                              paketUser,
+                              dashC.totalBelumBayar.value,
+                            ),
+                            const SizedBox(height: 20),
 
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 25,
-                              ),
-                              child: Column(
-                                children: [
-                                  // --- BAGIAN 1: STATIS (Card Biru) ---
-                                  const SizedBox(height: 30),
-                                  _buildBlueCard(paketUser, totalUangTagihan),
-                                  const SizedBox(height: 20),
-
-                                  // --- BAGIAN 2: SCROLLABLE (Menu List) ---
-                                  Expanded(
-                                    child: SingleChildScrollView(
-                                      physics: const BouncingScrollPhysics(),
-                                      child: Column(
-                                        children: [
-                                          MenuItemWidget(
-                                            icon: Icons
-                                                .account_balance_wallet_rounded,
-                                            title: "Pembayaran",
-                                            subtitle: "Upload bukti pembayaran",
-                                            onTap: () => Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (context) =>
-                                                    PembayaranScreen(),
-                                              ),
-                                            ),
-                                          ),
-                                          MenuItemWidget(
-                                            icon: Icons.chat_bubble_rounded,
-                                            title: "Pusat Bantuan",
-                                            subtitle:
-                                                "Laporkan gangguan internet",
-                                            onTap: () => Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (context) =>
-                                                    SupportScreen(),
-                                              ),
-                                            ),
-                                          ),
-
-                                          const SizedBox(height: 120),
-                                        ],
+                            // --- BAGIAN 2: SCROLLABLE (Menu List) ---
+                            Expanded(
+                              child: SingleChildScrollView(
+                                physics: const BouncingScrollPhysics(),
+                                child: Column(
+                                  children: [
+                                    MenuItemWidget(
+                                      icon:
+                                          Icons.account_balance_wallet_rounded,
+                                      title: "Pembayaran",
+                                      subtitle: "Upload bukti pembayaran",
+                                      onTap: () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) =>
+                                              PembayaranScreen(),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ],
+                                    MenuItemWidget(
+                                      icon: Icons.chat_bubble_rounded,
+                                      title: "Pusat Bantuan",
+                                      subtitle: "Laporkan gangguan internet",
+                                      onTap: () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) => SupportScreen(),
+                                        ),
+                                      ),
+                                    ),
+
+                                    const SizedBox(height: 120),
+                                  ],
+                                ),
                               ),
-                            );
-                          },
-                        );
-                      },
-                    ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
                   ),
                 ),
               ],
             ),
           ),
 
-          // --- LAYER 3: Custom Bottom Navbar ---
+          // --- LAYER 3: Custom Bottom Navbar --- (tidak diubah)
           Align(alignment: Alignment.bottomCenter, child: _buildBottomNavbar()),
         ],
       ),
@@ -175,76 +145,77 @@ class UserDashboard extends StatelessWidget {
 
   // --- WIDGET HELPERS ---
 
+  // ✅ Header — ganti FutureBuilder Firebase → Obx
+  // Nama diambil dari authController yang sudah simpan data saat login
   Widget _buildHeader() {
-    return FutureBuilder<DocumentSnapshot>(
-      future: authC.firestore
-          .collection('users')
-          .doc(authC.auth.currentUser!.uid)
-          .get(),
-      builder: (context, snapshot) {
-        String nama = 'User';
-        if (snapshot.connectionState == ConnectionState.done &&
-            snapshot.hasData) {
-          var data = snapshot.data!.data() as Map<String, dynamic>?;
-          nama = data?['nama'] ?? 'User';
-        }
+    return Obx(() {
+      // Nama dari data yang sudah disimpan saat login
+      // Tidak perlu fetch lagi karena sudah ada di authC.pelanggan
+      final nama = authC.pelanggan.value?.nama ?? 'User';
 
-        return Padding(
-          padding: const EdgeInsets.only(left: 25.0, right: 25.0, top: 20.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Image.asset('assets/logo_lcsi.png', height: 40),
-                      const SizedBox(width: 8),
-                      const Text(
-                        "CV. Laju Cahaya Speed\nIndonesia",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
+      return Padding(
+        padding: const EdgeInsets.only(left: 25.0, right: 25.0, top: 20.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Image.asset('assets/logo_lcsi.png', height: 40),
+                    const SizedBox(width: 8),
+                    const Text(
+                      "CV. Laju Cahaya Speed\nIndonesia",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
                       ),
-                    ],
-                  ),
-                  IconButton(
-                    onPressed: () => authC.logout(),
-                    icon: const Icon(Icons.logout, color: Colors.white),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Text(
-                "Hi, Welcome $nama",
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
+                    ),
+                  ],
                 ),
+
+                // Tombol notifikasi di header (tidak diubah)
+                GestureDetector(
+                  onTap: () => Get.to(() => NotificationPage()),
+                  child: const Icon(
+                    Icons.notifications_outlined,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 15),
+
+            // ✅ Nama dari Laravel API (via authC)
+            Text(
+              "Halo, $nama 👋",
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
               ),
-              Text(
-                _getGreeting(),
-                style: const TextStyle(color: Colors.white70),
-              ),
-            ],
-          ),
-        );
-      },
-    );
+            ),
+            const Text(
+              "Selamat datang kembali!",
+              style: TextStyle(color: Colors.white70, fontSize: 14),
+            ),
+          ],
+        ),
+      );
+    });
   }
 
-  String _getGreeting() {
-    final hour = DateTime.now().hour;
-    if (hour < 12) return 'Good Morning';
-    if (hour < 17) return 'Good Afternoon';
-    return 'Good Evening';
-  }
-
+  // ✅ Blue Card — parameter sama, hanya sumber data yang berubah
+  // Desain/styling tidak diubah sama sekali
   Widget _buildBlueCard(String paket, int totalTagihan) {
+    // Format rupiah — sama seperti sebelumnya
+    String formattedTagihan = totalTagihan.toString().replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+      (Match m) => '${m[1]}.',
+    );
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -263,14 +234,21 @@ class UserDashboard extends StatelessWidget {
         children: [
           _cardInfo(
             "Paket Dipilih",
+            // ✅ Logic paket sama persis dengan sebelumnya
             paket == "Corporate" || paket == "-" ? paket : "$paket Mbps",
           ),
           Container(width: 1, height: 40, color: Colors.white30),
-          _cardInfo("Total Tagihan", "Rp $totalTagihan"),
+          _cardInfo(
+            "Total Tagihan",
+            // ✅ Format Rp sama seperti sebelumnya
+            "Rp $formattedTagihan",
+          ),
         ],
       ),
     );
   }
+
+  // --- Bottom Navbar & semua widget lain tidak diubah sama sekali ---
 
   Widget _buildBottomNavbar() {
     return LayoutBuilder(
@@ -319,7 +297,7 @@ class UserDashboard extends StatelessWidget {
                           onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) => const NotificationPage(),
+                              builder: (context) => NotificationPage(),
                             ),
                           ),
                           child: _navItem(

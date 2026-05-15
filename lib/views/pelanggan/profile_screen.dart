@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:get/get.dart';
+import '../../controllers/auth_controller.dart'; // Pastikan path import ini benar
+import '../../services/api_service.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -10,30 +11,85 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  final User? currentUser = FirebaseAuth.instance.currentUser;
+  // 1. Cari AuthController yang sudah aktif di memory GetX
+  final authC = Get.find<AuthController>();
 
   // Controller untuk input field
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _addressController = TextEditingController();
+  final TextEditingController _paketController = TextEditingController();
 
-  // Variabel untuk menampung Stream agar tidak re-build saat keyboard muncul
-  late Stream<DocumentSnapshot> _userStream;
+  final RxBool _isSubmitting = false.obs;
 
   @override
   void initState() {
     super.initState();
-    // Inisialisasi stream di sini (hanya dipanggil 1x saat page terbuka)
-    _userStream = FirebaseFirestore.instance
-        .collection('users')
-        .doc(currentUser?.uid)
-        .snapshots();
+    // 2. Ambil data dari variabel 'pelanggan' yang ada di AuthController kamu
+    final p = authC.pelanggan.value;
+    if (p != null) {
+      _nameController.text = p.nama;
+      _phoneController.text = p.noHp;
+      _emailController.text = p.email;
+      _addressController.text = p.alamat;
+      _paketController.text = p.paketLangganan;
+    }
   }
 
   @override
   void dispose() {
     _nameController.dispose();
     _phoneController.dispose();
+    _emailController.dispose();
+    _addressController.dispose();
+    _paketController.dispose();
     super.dispose();
+  }
+
+  // FUNGSI UPDATE PROFIL KE LARAVEL
+  Future<void> _updateData() async {
+    _isSubmitting.value = true;
+    try {
+      // Menyesuaikan dengan standar ApiService.put proyekmu
+      final result = await ApiService.put(
+        '/pelanggan/update-profil',
+        {'nama': _nameController.text, 'no_hp': _phoneController.text},
+        auth: true,
+      ); // Pastikan auth: true jika route di Laravel menggunakan middleware auth:sanctum
+
+      if (result != null && result['success'] == true) {
+        // 3. Update data local GetX agar halaman dashboard/drawer ikut berubah namanya
+        if (authC.pelanggan.value != null) {
+          authC.pelanggan.value = authC.pelanggan.value!.copyWith(
+            nama: _nameController.text,
+            noHp: _phoneController.text,
+          );
+          // Jika di model tidak ada copyWith, alternatifnya panggil fungsi fetch user info
+          // dari server atau simpan ulang ke shared preferences jika diperlukan.
+        }
+
+        Get.snackbar(
+          "Berhasil",
+          "Profil Anda berhasil diperbarui!",
+          backgroundColor: const Color(0xFF003DA5),
+          colorText: Colors.white,
+          snackPosition: SnackPosition.BOTTOM,
+        );
+      } else {
+        Get.snackbar(
+          "Gagal",
+          result?['message'] ?? "Gagal memperbarui data.",
+          backgroundColor: Colors.red,
+          colorText: Colors.white,
+          snackPosition: SnackPosition.BOTTOM,
+        );
+      }
+    } catch (e) {
+      debugPrint("Error update profil: $e");
+    } finally {
+      _isSubmitting.value = false;
+    }
   }
 
   @override
@@ -43,228 +99,152 @@ class _ProfilePageState extends State<ProfilePage> {
     final double avatarRadius = screenWidth * 0.15;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0046A8),
-      body: StreamBuilder<DocumentSnapshot>(
-        stream: _userStream, // Menggunakan stream yang sudah di-init
-        builder: (context, snapshot) {
-          // Hanya tampilkan loading jika data benar-benar belum ada (awal load)
-          if (snapshot.connectionState == ConnectionState.waiting &&
-              !_nameController.text.isNotEmpty) {
-            return const Center(
-              child: CircularProgressIndicator(color: Colors.white),
-            );
-          }
+      backgroundColor: Colors.white,
+      body: Obx(() {
+        // Memastikan jika data pelanggan lambat dimuat
+        if (authC.pelanggan.value == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
 
-          if (snapshot.hasError) {
-            return Center(
-              child: Text(
-                "Error: ${snapshot.error}",
-                style: const TextStyle(color: Colors.white),
-              ),
-            );
-          }
-
-          if (!snapshot.hasData || !snapshot.data!.exists) {
-            return const Center(
-              child: Text(
-                "User belum terdaftar di database",
-                style: TextStyle(color: Colors.white),
-              ),
-            );
-          }
-
-          // Ambil data sesuai nama field di screenshot Firestore kamu
-          var userData = snapshot.data!.data() as Map<String, dynamic>;
-          String namaUser = userData['nama'] ?? 'Tanpa Nama';
-          String emailUser = userData['email'] ?? '-';
-          String noTelpUser = userData['noTelp'] ?? '-';
-          String roleUser = userData['role'] ?? 'pelanggan';
-
-          // Mengisi controller hanya jika controller masih kosong (agar tidak overwrite saat mengetik)
-          if (_nameController.text.isEmpty) {
-            _nameController.text = namaUser;
-          }
-          if (_phoneController.text.isEmpty) {
-            _phoneController.text = noTelpUser;
-          }
-
-          return Stack(
+        return SingleChildScrollView(
+          child: Column(
             children: [
-              // --- 1. BODY (BACKGROUND PUTIH) ---
-              Column(
-                children: [
-                  SizedBox(height: screenHeight * 0.22),
-                  Expanded(
-                    child: Container(
-                      width: double.infinity,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFF1FAF3),
-                        borderRadius: BorderRadius.only(
-                          topLeft: Radius.circular(50),
-                          topRight: Radius.circular(50),
+              // HEADER GRADIENT (Desain Asli)
+              Container(
+                width: double.infinity,
+                height: screenHeight * 0.28,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Color(0xFF003DA5), Color(0xFF0046A8)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.only(
+                    bottomLeft: Radius.circular(30),
+                    bottomRight: Radius.circular(30),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 20, top: 60),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      IconButton(
+                        icon: const Icon(
+                          Icons.arrow_back_ios,
+                          color: Colors.white,
+                        ),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.only(left: 80, bottom: 40),
+                        child: Text(
+                          "Profil Saya",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 32,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
-                      child: Column(
-                        children: [
-                          // NAMA & ROLE
-                          Padding(
-                            padding: EdgeInsets.only(
-                              top: avatarRadius + 10,
-                              bottom: 20,
-                            ),
-                            child: Column(
-                              children: [
-                                Text(
-                                  namaUser,
-                                  style: const TextStyle(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF1E293B),
-                                  ),
-                                ),
-                                const SizedBox(height: 5),
-                                Text(
-                                  roleUser.toUpperCase(),
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: Colors.blue[800],
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          // FORM INPUT SCROLLABLE
-                          Expanded(
-                            child: SingleChildScrollView(
-                              physics: const BouncingScrollPhysics(),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 25,
-                              ),
-                              child: Column(
-                                children: [
-                                  const SizedBox(height: 20),
-                                  _buildInputField(
-                                    "Nama Lengkap",
-                                    _nameController,
-                                  ),
-                                  _buildInputField(
-                                    "Nomor Telepon",
-                                    _phoneController,
-                                  ),
-                                  _buildInputField(
-                                    "Email",
-                                    TextEditingController(text: emailUser),
-                                    enabled: false, // Email tidak bisa diubah
-                                  ),
-
-                                  const SizedBox(height: 40),
-                                  _buildUpdateButton(),
-                                  const SizedBox(height: 30),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
 
-              // --- 2. HEADER BIRU ---
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: Container(
-                  height: screenHeight * 0.22,
-                  color: const Color(0xFF0046A8),
-                  child: SafeArea(
-                    child: Stack(
-                      children: [
-                        IconButton(
-                          icon: const Icon(
-                            Icons.arrow_back,
-                            color: Colors.white,
-                          ),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                        const Center(
-                          child: Text(
-                            "Profile Saya",
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
+              // AVATAR USER
+              Transform.translate(
+                offset: Offset(0, -avatarRadius),
+                child: CircleAvatar(
+                  radius: avatarRadius + 4,
+                  backgroundColor: Colors.white,
+                  child: CircleAvatar(
+                    radius: avatarRadius,
+                    backgroundColor: const Color(0xFFE6EEFA),
+                    child: Icon(
+                      Icons.person,
+                      size: avatarRadius * 1.2,
+                      color: const Color(0xFF0046A8),
                     ),
                   ),
                 ),
               ),
 
-              // --- 3. FOTO AVATAR ---
-              Positioned(
-                top: (screenHeight * 0.22) - avatarRadius,
-                left: (screenWidth / 2) - avatarRadius,
-                child: _buildAvatar(avatarRadius),
+              // FORM FIELDS
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  children: [
+                    _buildProfileField("Nama Lengkap", _nameController, false),
+                    const SizedBox(height: 16),
+                    _buildProfileField(
+                      "Nomor Handphone",
+                      _phoneController,
+                      false,
+                    ),
+                    const SizedBox(height: 16),
+                    _buildProfileField(
+                      "Email",
+                      _emailController,
+                      false,
+                    ), // Email tidak bisa diubah
+                    const SizedBox(height: 16),
+                    _buildProfileField(
+                      "Alamat Rumah",
+                      _addressController,
+                      false,
+                    ), // Alamat hanya bisa diubah admin
+                    const SizedBox(height: 16),
+                    _buildProfileField(
+                      "Paket Internet Aktif",
+                      _paketController,
+                      false,
+                    ), // Paket dikunci
+                    const SizedBox(height: 30),
+
+                    const SizedBox(height: 40),
+                  ],
+                ),
               ),
             ],
-          );
-        },
-      ),
+          ),
+        );
+      }),
     );
   }
 
-  Widget _buildAvatar(double radius) {
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: Colors.white,
-      child: CircleAvatar(
-        radius: radius - 4,
-        backgroundImage: const AssetImage('assets/profile_image.jpeg'),
-      ),
-    );
-  }
-
-  Widget _buildInputField(
+  Widget _buildProfileField(
     String label,
-    TextEditingController controller, {
-    bool enabled = true,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: Colors.black54,
-            ),
+    TextEditingController controller,
+    bool enabled,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: Colors.black54,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
           ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 15),
-            decoration: BoxDecoration(
-              color: Colors.blue[50],
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: TextField(
-              controller: controller,
-              enabled: enabled,
-              style: TextStyle(color: enabled ? Colors.black87 : Colors.grey),
-              decoration: const InputDecoration(border: InputBorder.none),
-            ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            color: enabled ? const Color(0xFFF5F7FA) : const Color(0xFFEAECEF),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.black12),
           ),
-        ],
-      ),
+          child: TextField(
+            controller: controller,
+            enabled: enabled,
+            style: TextStyle(color: enabled ? Colors.black87 : Colors.grey),
+            decoration: const InputDecoration(border: InputBorder.none),
+          ),
+        ),
+      ],
     );
   }
 
@@ -286,24 +266,5 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
       ),
     );
-  }
-
-  Future<void> _updateData() async {
-    try {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(currentUser?.uid)
-          .update({
-            'nama': _nameController.text,
-            'noTelp': _phoneController.text,
-          });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Data berhasil diperbarui!")),
-      );
-    } catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text("Gagal: $e")));
-    }
   }
 }

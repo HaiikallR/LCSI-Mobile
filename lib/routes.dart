@@ -19,7 +19,6 @@ class AppPages {
   static final pages = [
     GetPage(name: AppRoutes.SPLASH, page: () => SplashScreen()),
     GetPage(name: AppRoutes.LOGIN, page: () => LoginPage()),
-    GetPage(name: AppRoutes.REGISTER, page: () => RegisterPage()),
     GetPage(name: AppRoutes.ADMIN, page: () => AdminDashboard()),
     GetPage(name: AppRoutes.USER, page: () => UserDashboard()),
   ];

@@ -1,9 +1,13 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:intl/intl.dart';
+import '../../controllers/notifikasi_controller.dart';
+import '../../models/notifikasi_model.dart';
 
 class NotificationPage extends StatefulWidget {
-  const NotificationPage({super.key});
+  NotificationPage({super.key});
+
+  final notificationC = Get.put(NotifikasiController());
 
   @override
   State<NotificationPage> createState() => _NotificationPageState();
@@ -11,9 +15,8 @@ class NotificationPage extends StatefulWidget {
 
 class _NotificationPageState extends State<NotificationPage> {
   int expandedIndex = -1;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  // Fungsi untuk menentukan label kategori tanggal
+  // Fungsi untuk menentukan label kategori tanggal asli bawaan desainmu
   String _getDateLabel(DateTime date) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -35,170 +38,167 @@ class _NotificationPageState extends State<NotificationPage> {
         toolbarHeight: screenHeight * 0.12,
         title: const Text(
           "Notification",
-          style: TextStyle(color: Colors.white),
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
-        backgroundColor: Colors.transparent,
+        backgroundColor: const Color(0xFF0046A8),
+        iconTheme: const IconThemeData(color: Colors.white),
         elevation: 0,
-        centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
-        ),
       ),
       body: Container(
+        height: double.infinity,
         width: double.infinity,
-        margin: const EdgeInsets.only(top: 10),
         decoration: const BoxDecoration(
-          color: Color(0xFFF1FAF3),
+          color: Colors.white,
           borderRadius: BorderRadius.only(
             topLeft: Radius.circular(40),
             topRight: Radius.circular(40),
           ),
         ),
-        child: StreamBuilder<QuerySnapshot>(
-          // Ambil data dari koleksi 'notifications' urut berdasarkan tanggal terbaru
-          stream: _firestore
-              .collection('notifications')
-              .orderBy('tanggalSent', descending: true)
-              .snapshots(),
-          builder: (context, snapshot) {
-            if (snapshot.hasError)
-              return const Center(child: Text("Error loading data"));
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-
-            final docs = snapshot.data!.docs;
-            if (docs.isEmpty) {
-              return const Center(child: Text("No notifications yet"));
-            }
-
-            return ListView.builder(
-              padding: const EdgeInsets.all(25),
-              itemCount: docs.length,
-              itemBuilder: (context, index) {
-                var data = docs[index].data() as Map<String, dynamic>;
-                DateTime timestamp = (data['tanggalSent'] as Timestamp)
-                    .toDate();
-
-                // Logika Grouping Header (Today/Yesterday)
-                bool showHeader = false;
-                String currentLabel = _getDateLabel(timestamp);
-
-                if (index == 0) {
-                  showHeader = true;
-                } else {
-                  var prevData = docs[index - 1].data() as Map<String, dynamic>;
-                  DateTime prevTimestamp =
-                      (prevData['tanggalSent'] as Timestamp).toDate();
-                  if (_getDateLabel(prevTimestamp) != currentLabel) {
-                    showHeader = true;
-                  }
-                }
-
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (showHeader) _buildSectionHeader(currentLabel),
-                    _buildExpandableNotif(
-                      index,
-                      _getIconForCategory(data['kategori']),
-                      _getColorForCategory(data['kategori']),
-                      data['judul'] ?? "No Title",
-                      data['isiPesan'] ?? "",
-                      timestamp,
-                    ),
-                  ],
-                );
+        child: ClipRRect(
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(40),
+            topRight: Radius.circular(40),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 30),
+            // Menggunakan GetBuilder untuk memastikan siklus lifecycle inisialisasi berjalan optimal
+            child: GetBuilder<NotifikasiController>(
+              init: NotifikasiController(),
+              initState: (_) {
+                // Memaksa penarikan data terbaru dari API Laravel setiap kali halaman dibuka
+                Get.find<NotifikasiController>().fetchNotifikasi();
               },
-            );
-          },
+              builder: (notifikasiC) {
+                return Obx(() {
+                  // 1. State sewaktu loading memproses data API
+                  if (notifikasiC.isLoading.value) {
+                    return const Center(
+                      child: CircularProgressIndicator(
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          Color(0xFF0046A8),
+                        ),
+                      ),
+                    );
+                  }
+
+                  // 2. State jika data kosong
+                  if (widget.notificationC.daftarNotifikasi.isEmpty) {
+                    return const Center(
+                      child: Text(
+                        "Tidak ada notifikasi untuk Anda.",
+                        style: TextStyle(color: Colors.grey, fontSize: 16),
+                      ),
+                    );
+                  }
+
+                  // 3. Tampilan Utama List Notifikasi dari Laravel
+                  return ListView.builder(
+                    itemCount: widget.notificationC.daftarNotifikasi.length,
+                    itemBuilder: (context, index) {
+                      final NotifikasiModel notif =
+                          widget.notificationC.daftarNotifikasi[index];
+                      final currentLabel = _getDateLabel(notif.createdAt);
+
+                      // Logika pembagian header tanggal (Today, Yesterday, dll)
+                      bool showDateLabel = false;
+                      if (index == 0) {
+                        showDateLabel = true;
+                      } else {
+                        final prevNotif =
+                            widget.notificationC.daftarNotifikasi[index - 1];
+                        if (_getDateLabel(prevNotif.createdAt) !=
+                            currentLabel) {
+                          showDateLabel = true;
+                        }
+                      }
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (showDateLabel) ...[
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Text(
+                                currentLabel,
+                                style: const TextStyle(
+                                  color: Colors.black,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                          _buildNotificationItem(notif, index),
+                        ],
+                      );
+                    },
+                  );
+                });
+              },
+            ),
+          ),
         ),
       ),
     );
   }
 
-  // Fungsi dinamis untuk Icon berdasarkan kategori dari database
-  IconData _getIconForCategory(String? kategori) {
-    switch (kategori) {
-      case 'Gangguan':
-        return Icons.warning_amber_rounded;
-      case 'Promo':
-        return Icons.local_offer_rounded;
-      default:
-        return Icons.notifications;
-    }
-  }
-
-  // Fungsi dinamis untuk Warna berdasarkan kategori
-  Color _getColorForCategory(String? kategori) {
-    switch (kategori) {
-      case 'Gangguan':
-        return Colors.orange[800]!;
-      case 'Promo':
-        return Colors.green[800]!;
-      default:
-        return Colors.blue[800]!;
-    }
-  }
-
-  Widget _buildSectionHeader(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 20, bottom: 10),
-      child: Text(
-        title,
-        style: const TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.bold,
-          color: Colors.black54,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildExpandableNotif(
-    int index,
-    IconData icon,
-    Color iconBg,
-    String title,
-    String content,
-    DateTime time,
-  ) {
+  // Komponen Item Notifikasi Bawaan Desainmu
+  Widget _buildNotificationItem(NotifikasiModel notif, int index) {
     bool isExpanded = expandedIndex == index;
+
+    // Logika penentuan icon berdasarkan String kolom 'kategori' dari database Laravel
+    IconData iconData = Icons.notifications_none_outlined;
+    Color iconColor = Colors.blue;
+
+    if (notif.kategori.toLowerCase() == 'pembayaran') {
+      iconData = Icons.account_balance_wallet_outlined;
+      iconColor = Colors.green;
+    } else if (notif.kategori.toLowerCase() == 'info' ||
+        notif.kategori.toLowerCase() == 'upgrade') {
+      iconData = Icons.info_outline;
+      iconColor = Colors.orange;
+    }
 
     return Column(
       children: [
         GestureDetector(
-          onTap: () => setState(() => expandedIndex = isExpanded ? -1 : index),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            color: Colors.transparent,
+          onTap: () {
+            setState(() {
+              expandedIndex = isExpanded ? -1 : index;
+            });
+          },
+          child: Container(
+            color: Colors.transparent, // Mengamankan area tap agar responsif
+            padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Wadah lingkaran luar pembungkus Icon
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: iconBg,
+                    color: const Color(0xFFF0F4FA),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(icon, color: Colors.white, size: 24),
+                  child: Icon(iconData, color: iconColor, size: 24),
                 ),
                 const SizedBox(width: 15),
+                // Konten teks judul dan deskripsi pesan notifikasi
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        title,
+                        notif.judul,
                         style: const TextStyle(
-                          fontWeight: FontWeight.bold,
+                          color: Colors.black,
                           fontSize: 14,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 4),
                       Text(
-                        content,
+                        notif.pesan,
                         maxLines: isExpanded ? 100 : 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -220,7 +220,7 @@ class _NotificationPageState extends State<NotificationPage> {
                             ),
                           ),
                           Text(
-                            DateFormat('HH:mm').format(time),
+                            DateFormat('HH:mm').format(notif.createdAt),
                             style: const TextStyle(
                               color: Colors.grey,
                               fontSize: 10,

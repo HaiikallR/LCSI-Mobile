@@ -1,131 +1,126 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+// lib/controllers/auth_controller.dart
+
+import 'dart:convert';
 import 'package:get/get.dart';
-import '../services/fcm_services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
+import '../services/api_service.dart';
+import '../models/pelanggan_model.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 
 class AuthController extends GetxController {
-  FirebaseAuth auth = FirebaseAuth.instance;
-  FirebaseFirestore firestore = FirebaseFirestore.instance;
-
-  // Variabel reaktif untuk memantau status login
-  Rxn<User> firebaseUser = Rxn<User>();
-  RxString role = "".obs;
+  // Observable
+  final RxBool isLoading = false.obs;
+  final Rxn<PelangganModel> pelanggan = Rxn<PelangganModel>();
 
   @override
   void onInit() {
     super.onInit();
-    // Menghubungkan variabel firebaseUser dengan stream dari Firebase Auth
-    firebaseUser.bindStream(auth.userChanges());
-    FCMService.saveTokenToDatabase();
-
-    // Setiap kali status user berubah, cek role-nya
-    ever(firebaseUser, _setInitialScreen);
+    _checkLoginStatus();
   }
 
-  _setInitialScreen(User? user) async {
-    await Future.delayed((Duration(seconds: 2))); // Simulasi loading
-    if (user == null) {
-      Get.offAllNamed('/login');
-    } else {
-      try {
-        // Ambil data dari Firestore
-        DocumentSnapshot doc = await firestore
-            .collection('users')
-            .doc(user.uid)
-            .get();
+  // ─── Cek apakah sudah login ────────────────────
+  Future<void> _checkLoginStatus() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('token');
+    final pelangganJson = prefs.getString('pelanggan');
 
-        if (doc.exists) {
-          role.value = doc['role'];
+    if (token != null && pelangganJson != null) {
+      // Restore data pelanggan dari local storage
+      pelanggan.value = PelangganModel.fromJson(jsonDecode(pelangganJson));
+      Get.offAllNamed('/user-dashboard');
+    }
+  }
 
-          // --- LOGIKA FILTER ROLE ---
-          if (role.value == 'pelanggan') {
-            // Pelanggan masuk ke dashboard mereka
-            Get.offAllNamed('/user-dashboard');
-          } else if (role.value == 'admin') {
-            // JIKA ADMIN MENCOBA LOGIN DI MOBILE:
-            // Kita paksa logout karena aplikasi mobile khusus pelanggan
-            await auth.signOut();
-            Get.snackbar(
-              "Akses Ditolak",
-              "Akun Admin hanya bisa digunakan di Dashboard Web.",
-              backgroundColor: Colors.red,
-              colorText: Colors.white,
-            );
-            Get.offAllNamed('/login');
-          }
-        } else {
-          // Jika data user tidak ada di Firestore (tapi ada di Auth)
-          await auth.signOut();
-          Get.snackbar("Error", "Data profil tidak ditemukan.");
-        }
-      } catch (e) {
-        print("Error fetching user data: $e");
-        Get.offAllNamed('/login');
+  // ─── Login ─────────────────────────────────────
+  Future<void> login(String email, String password) async {
+    if (email.isEmpty || password.isEmpty) {
+      Get.snackbar(
+        'Error',
+        'Email dan password wajib diisi.',
+        backgroundColor: Colors.red,
+        colorText: Colors.white,
+      );
+      return;
+    }
+
+    isLoading.value = true;
+
+    try {
+      final result = await ApiService.post('/pelanggan/login', {
+        'email': email.trim(),
+        'password': password,
+      });
+
+      if (result['success']) {
+        final data = result['data'];
+
+        // Simpan token ke local storage
+        await ApiService.saveToken(data['token']);
+
+        // Simpan data pelanggan ke local storage
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('pelanggan', jsonEncode(data['pelanggan']));
+
+        // Set pelanggan ke state
+        pelanggan.value = PelangganModel.fromJson(data['pelanggan']);
+
+        // Kirim FCM token ke Laravel
+        await _sendFcmToken();
+
+        Get.offAllNamed('/user-dashboard');
+        Get.snackbar(
+          'Selamat Datang!',
+          'Halo, ${pelanggan.value?.nama}!',
+          backgroundColor: const Color(0xFF003DA5),
+          colorText: Colors.white,
+        );
+      } else {
+        Get.snackbar(
+          'Login Gagal',
+          result['message'] ?? 'Email atau password salah.',
+          backgroundColor: Colors.red,
+          colorText: Colors.white,
+        );
       }
+    } finally {
+      isLoading.value = false;
     }
   }
 
-  void login(String email, String password) async {
+  // ─── Kirim FCM Token ke Laravel ───────────────
+  Future<void> _sendFcmToken() async {
     try {
-      // 1. Proses Login
-      await auth.signInWithEmailAndPassword(email: email, password: password);
+      // ✅ Uncomment dan ganti endpoint
+      final fcmToken = await FirebaseMessaging.instance.getToken();
 
-      // 2. PANGGIL DI SINI (Setelah login berhasil)
-      // Ini akan mengambil token dan menyimpannya ke Firestore
-      await FCMService.saveTokenToDatabase();
-
-      // 3. Navigasi ke halaman utama (biasanya pakai Get.offAll atau semacamnya)
-      // Get.offAllNamed('/home');
+      if (fcmToken != null) {
+        await ApiService.put(
+          '/pelanggan/fcm-token', // ← pakai endpoint baru
+          {'device_token': fcmToken},
+          auth: true,
+        );
+        print('✅ FCM token berhasil dikirim: $fcmToken');
+      }
     } catch (e) {
-      Get.snackbar("Error Login", e.toString());
+      // FCM gagal tidak perlu stop login
+      print('FCM token error: $e');
     }
   }
 
-  void register(String email, String password, String nama) async {
+  // ─── Logout ────────────────────────────────────
+  Future<void> logout() async {
+    isLoading.value = true;
     try {
-      // 1. Buat user di Firebase Auth
-      UserCredential userCredential = await auth.createUserWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-
-      // 2. Simpan data tambahan ke Firestore
-      await firestore.collection('users').doc(userCredential.user!.uid).set({
-        'nama': nama,
-        'email': email,
-        'role': 'pelanggan', // Default untuk pendaftar baru
-        'createdAt': DateTime.now().toIso8601String(),
-      });
-
-      Get.snackbar("Sukses", "Akun berhasil dibuat!");
-    } catch (e) {
-      Get.snackbar("Error Register", e.toString());
+      // Beritahu server untuk hapus token
+      await ApiService.post('/pelanggan/logout', {}, auth: true);
+    } catch (_) {
+      // Kalau server tidak bisa dihubungi, tetap logout lokal
+    } finally {
+      await ApiService.removeToken();
+      pelanggan.value = null;
+      isLoading.value = false;
+      Get.offAllNamed('/login');
     }
   }
-
-  void signUp(String email, String password, String nama) async {
-    try {
-      // 1. Daftarkan di Firebase Auth
-      UserCredential userCredential = await auth.createUserWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-
-      // 2. Simpan data tambahan ke Firestore
-      await firestore.collection('users').doc(userCredential.user!.uid).set({
-        'uid': userCredential.user!.uid,
-        'nama': nama,
-        'email': email,
-        'role': 'pelanggan', // Default untuk pendaftar baru
-        'createdAt': DateTime.now().toIso8601String(),
-      });
-
-      Get.snackbar("Berhasil", "Akun berhasil dibuat!");
-    } catch (e) {
-      Get.snackbar("Error Register", e.toString());
-    }
-  }
-
-  void logout() async => await auth.signOut();
 }

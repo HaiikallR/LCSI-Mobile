@@ -1,429 +1,152 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:get/get.dart';
+import '../../controllers/auth_controller.dart';
+import '../../controllers/upgarade_controller.dart';
+import '../../models/upgrade_model.dart';
 
 class UpgradePaketScreen extends StatelessWidget {
   const UpgradePaketScreen({super.key});
 
-  // FUNGSI UNTUK MENGIRIM PERMINTAAN KE ADMIN (FIRESTORE)
-  Future<void> kirimPermintaanUpgrade(
-    BuildContext context,
-    String uid,
-    String namaUser,
-    String paketLama,
-    String paketBaru,
-    String hargaBaru,
-  ) async {
-    try {
-      // Menampilkan Loading
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => const Center(child: CircularProgressIndicator()),
-      );
-
-      await FirebaseFirestore.instance.collection('permintaan_upgrade').add({
-        'idUser': uid,
-        'namaUser': namaUser,
-        'paketLama': paketLama,
-        'paketBaru': paketBaru,
-        'hargaBaru': hargaBaru,
-        'status': 'pending', // Status awal pengajuan
-        'timestamp': FieldValue.serverTimestamp(),
-      });
-
-      Navigator.pop(context); // Tutup Loading
-      Navigator.pop(context); // Tutup BottomSheet
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            "Berhasil mengirim pengajuan. Menunggu persetujuan admin.",
-          ),
-          backgroundColor: Colors.green,
-        ),
-      );
-    } catch (e) {
-      Navigator.pop(context);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text("Gagal mengirim pengajuan: $e")));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final String? uid = FirebaseAuth.instance.currentUser?.uid;
+    // Inisialisasi controller GetX
+    final upgradeC = Get.put(UpgradeController());
+    final authC = Get.find<AuthController>();
+
+    // // Mengambil data user yang sedang login dari AuthController untuk info paket saat ini
+    // final userProfile = authC.userProfile.value;
+    // String paketSaatIni = userProfile?.paketLangganan ?? 'Belum ada paket';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
-      body: StreamBuilder<DocumentSnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('users')
-            .doc(uid)
-            .snapshots(),
-        builder: (context, userSnapshot) {
-          String paketDariFirestore = "";
-          String namaUser = "";
-
-          if (userSnapshot.hasData && userSnapshot.data!.exists) {
-            var userData = userSnapshot.data!.data() as Map<String, dynamic>;
-            paketDariFirestore = (userData['paket'] ?? "").toString();
-            namaUser = (userData['nama'] ?? "Pelanggan").toString();
-          }
-
-          // Cek apakah ada permintaan yang berstatus 'pending' untuk user ini
-          return StreamBuilder<QuerySnapshot>(
-            stream: FirebaseFirestore.instance
-                .collection('permintaan_upgrade')
-                .where('idUser', isEqualTo: uid)
-                .where('status', isEqualTo: 'pending')
-                .snapshots(),
-            builder: (context, reqSnapshot) {
-              bool isRequestPending =
-                  reqSnapshot.hasData && reqSnapshot.data!.docs.isNotEmpty;
-
-              return SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildGradientHeader(context),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 20,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (isRequestPending)
-                            Container(
-                              margin: const EdgeInsets.only(bottom: 15),
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: Colors.orange.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: Colors.orange),
-                              ),
-                              child: const Text(
-                                "Pengajuan upgrade Anda sedang diproses oleh admin.",
-                                style: TextStyle(
-                                  color: Colors.orange,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                          const Text(
-                            "Pilih Paket Data",
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF1A1A1A),
-                            ),
-                          ),
-                          const SizedBox(height: 15),
-                          GridView.count(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            crossAxisCount: 2,
-                            mainAxisSpacing: 15,
-                            crossAxisSpacing: 15,
-                            childAspectRatio: 0.65,
-                            children: [
-                              _buildSmallPack(
-                                context,
-                                uid!,
-                                namaUser,
-                                paketDariFirestore,
-                                "Paket Rumahan 1",
-                                "40",
-                                "1-5 Device Rumahan",
-                                "150.000",
-                                isPopular: true,
-                                isCurrentPlan: paketDariFirestore == "40",
-                                isRequestPending: isRequestPending,
-                              ),
-                              _buildSmallPack(
-                                context,
-                                uid,
-                                namaUser,
-                                paketDariFirestore,
-                                "Paket Rumahan 2",
-                                "60",
-                                "5-10 Device Rumahan",
-                                "250.000",
-                                isCurrentPlan: paketDariFirestore == "60",
-                                isRequestPending: isRequestPending,
-                              ),
-                              _buildSmallPack(
-                                context,
-                                uid,
-                                namaUser,
-                                paketDariFirestore,
-                                "Paket Rumahan 3",
-                                "100",
-                                "10-20 Device Rumahan",
-                                "500.000",
-                                isCurrentPlan: paketDariFirestore == "100",
-                                isRequestPending: isRequestPending,
-                              ),
-                              _buildSmallPack(
-                                context,
-                                uid,
-                                namaUser,
-                                paketDariFirestore,
-                                "Paket Corporate",
-                                "100",
-                                "Kantor dan Bisnis",
-                                "600.000",
-                                isCurrentPlan:
-                                    paketDariFirestore == "Corporate",
-                                isRequestPending: isRequestPending,
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildSmallPack(
-    BuildContext context,
-    String uid,
-    String namaUser,
-    String paketLama,
-    String name,
-    String speed, // Isinya murni angka, misal "40"
-    String desc,
-    String price, {
-    bool isPopular = false,
-    bool isCurrentPlan = false,
-    bool isRequestPending = false,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            spreadRadius: 1,
-            blurRadius: 10,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
-      child: Stack(
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.blue.withOpacity(0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.wifi, color: Colors.blue, size: 20),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.grey, fontSize: 11),
-              ),
-              const SizedBox(height: 4),
-              // MODIFIKASI DISINI: Tambahkan "Mbps" secara manual di tampilan
-              Text(
-                "$speed Mbps",
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF2575FC),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: Text(
-                  desc,
-                  style: const TextStyle(color: Colors.black54, fontSize: 10),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Column(
+      backgroundColor: Colors.white,
+      body: SingleChildScrollView(
+        child: Column(
+          children: [
+            _buildHeader(context),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    "Rp $price",
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  const Text(
+                    "Paket Saat Ini",
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
-                  const SizedBox(height: 4),
-                  SizedBox(
+                  const SizedBox(height: 10),
+                  Container(
                     width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: (isCurrentPlan || isRequestPending)
-                          ? null
-                          : () {
-                              showModalBottomSheet(
-                                context: context,
-                                isScrollControlled: true,
-                                shape: const RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.vertical(
-                                    top: Radius.circular(25),
-                                  ),
-                                ),
-                                builder: (context) {
-                                  return SafeArea(
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(25),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          const Text(
-                                            "Konfirmasi Peningkatan Paket",
-                                            style: TextStyle(
-                                              fontSize: 22,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 20),
-                                          _buildDetailRow(
-                                            "Paket Dipilih",
-                                            name,
-                                          ),
-                                          // MODIFIKASI DISINI: Tambahkan "Mbps" di Modal
-                                          _buildDetailRow(
-                                            "Kecepatan",
-                                            "$speed Mbps",
-                                          ),
-                                          _buildDetailRow(
-                                            "Biaya Bulanan",
-                                            "Rp $price",
-                                          ),
-                                          const Divider(height: 30),
-                                          const Text(
-                                            "Pengajuan ini akan ditinjau oleh Admin. Paket akan otomatis berubah setelah disetujui.",
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: Colors.grey,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 25),
-                                          SizedBox(
-                                            width: double.infinity,
-                                            height: 55,
-                                            child: ElevatedButton(
-                                              onPressed: () =>
-                                                  kirimPermintaanUpgrade(
-                                                    context,
-                                                    uid,
-                                                    namaUser,
-                                                    paketLama,
-                                                    speed, // Tetap kirim angka murni "40" ke database
-                                                    price,
-                                                  ),
-                                              style: ElevatedButton.styleFrom(
-                                                backgroundColor: const Color(
-                                                  0xFF2575FC,
-                                                ),
-                                                shape: RoundedRectangleBorder(
-                                                  borderRadius:
-                                                      BorderRadius.circular(15),
-                                                ),
-                                              ),
-                                              child: const Text(
-                                                "Kirim Pengajuan",
-                                                style: TextStyle(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                },
-                              );
-                            },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2575FC),
-                        disabledBackgroundColor: Colors.grey[300],
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                      ),
-                      child: Text(
-                        isCurrentPlan
-                            ? "Paket Aktif"
-                            : (isRequestPending ? "Pending" : "Pilih"),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: (isCurrentPlan || isRequestPending)
-                              ? Colors.grey[600]
-                              : Colors.white,
-                        ),
-                      ),
+                    padding: const EdgeInsets.all(15),
+                    decoration: BoxDecoration(
+                      color: Colors.grey[100],
+                      borderRadius: BorderRadius.circular(12),
                     ),
+                    // child: Text(
+                    //   paketSaatIni,
+                    //   style: const TextStyle(
+                    //     fontSize: 16,
+                    //     fontWeight: FontWeight.w640,
+                    //     color: Color(0xFF0046A0),
+                    //   ),
+                    // ),
                   ),
+                  const SizedBox(height: 25),
+                  const Text(
+                    "Pilihan Paket Upgrade",
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 15),
+
+                  // DAFTAR PAKET TERSEDIA
+                  _buildPaketCard(
+                    context,
+                    upgradeC,
+                    title: "Paket Turbo 30 Mbps",
+                    speed: "30 Mbps",
+                    price: "Rp 350.000 / bulan",
+                    rawPrice: 350000,
+                    description: "Cocok untuk streaming keluarga & WFH lancar.",
+                  ),
+                  _buildPaketCard(
+                    context,
+                    upgradeC,
+                    title: "Paket Gamer 50 Mbps",
+                    speed: "50 Mbps",
+                    price: "Rp 450.000 / bulan",
+                    rawPrice: 450000,
+                    description:
+                        "Ping ultra rendah, terbaik untuk gaming & upload.",
+                  ),
+                  _buildPaketCard(
+                    context,
+                    upgradeC,
+                    title: "Paket Bisnis 100 Mbps",
+                    speed: "100 Mbps",
+                    price: "Rp 700.000 / bulan",
+                    rawPrice: 700000,
+                    description: "Koneksi bisnis tanpa batas tanpa hambatan.",
+                  ),
+
+                  const SizedBox(height: 25),
+                  const Text(
+                    "Riwayat Pengajuan",
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 10),
+
+                  // TAMPILAN RIWAYAT DARI LARAVEL (REALTIME VIA OBX)
+                  Obx(() {
+                    if (upgradeC.isLoading.value) {
+                      return const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(20.0),
+                          child: CircularProgressIndicator(),
+                        ),
+                      );
+                    }
+
+                    if (upgradeC.riwayat.isEmpty) {
+                      return Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: Colors.grey[50],
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.grey[200]!),
+                        ),
+                        child: const Center(
+                          child: Text(
+                            "Belum ada riwayat pengajuan upgrade.",
+                            style: TextStyle(color: Colors.grey),
+                          ),
+                        ),
+                      );
+                    }
+
+                    return ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: upgradeC.riwayat.length,
+                      itemBuilder: (context, index) {
+                        final UpgradeModel item = upgradeC.riwayat[index];
+                        return _buildRiwayatCard(item);
+                      },
+                    );
+                  }),
                 ],
               ),
-            ],
-          ),
-          if (isPopular)
-            Positioned(
-              right: -5,
-              top: 0,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.redAccent,
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                child: const Text(
-                  "PROMO",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 9,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  // Header dan DetailRow tetap sama seperti design Anda
-  Widget _buildGradientHeader(BuildContext context) {
+  Widget _buildHeader(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(10, 50, 20, 40),
+      padding: const EdgeInsets.only(top: 40, left: 10, right: 20, bottom: 25),
       decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF6A11CB), Color(0xFF2575FC)],
-        ),
+        color: Color(0xFF0046A0),
         borderRadius: BorderRadius.only(
           bottomLeft: Radius.circular(30),
           bottomRight: Radius.circular(30),
@@ -462,14 +185,285 @@ class UpgradePaketScreen extends StatelessWidget {
     );
   }
 
+  Widget _buildPaketCard(
+    BuildContext context,
+    UpgradeController upgradeC, {
+    required String title,
+    required String speed,
+    required String price,
+    required int rawPrice,
+    required String description,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 15),
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.grey.withOpacity(0.1),
+            spreadRadius: 1,
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+        border: Border.all(color: Colors.grey[200]!),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE3F2FD),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  speed,
+                  style: const TextStyle(
+                    color: Color(0xFF0046A0),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            price,
+            style: const TextStyle(
+              color: Colors.orange,
+              fontWeight: FontWeight.bold,
+              fontSize: 15,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            description,
+            style: TextStyle(color: Colors.grey[600], fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerRight,
+            key: const Key('btn_pilih'),
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0046A0),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 10,
+                ),
+              ),
+              onPressed: () => _showKonfirmasiBottomSheet(
+                context,
+                upgradeC,
+                title,
+                price,
+                rawPrice,
+              ),
+              child: const Text(
+                "Pilih Paket",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showKonfirmasiBottomSheet(
+    BuildContext context,
+    UpgradeController upgradeC,
+    String paketBaru,
+    String hargaTeks,
+    int hargaBaru,
+  ) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(20),
+          topRight: Radius.circular(20),
+        ),
+      ),
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.all(25),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                "Konfirmasi Upgrade",
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 15),
+              _buildDetailRow("Paket Pilihan:", paketBaru),
+              _buildDetailRow("Biaya Baru:", hargaTeks),
+              const Divider(height: 30),
+              const Text(
+                "*Permintaan Anda akan ditinjau oleh Admin terlebih dahulu sebelum paket aktif.",
+                style: TextStyle(
+                  color: Colors.red,
+                  fontSize: 12,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        side: const BorderSide(color: Colors.grey),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text(
+                        "Batal",
+                        style: TextStyle(color: Colors.black),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 15),
+                  Expanded(
+                    child: Obx(() {
+                      return ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          backgroundColor: const Color(0xFF0046A0),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        onPressed: upgradeC.isSubmitting.value
+                            ? null
+                            : () async {
+                                final sukses = await upgradeC.ajukanUpgrade(
+                                  paketBaru: paketBaru,
+                                  hargaBaru: hargaBaru,
+                                );
+                                if (sukses) {
+                                  Navigator.pop(context); // Tutup bottom sheet
+                                }
+                              },
+                        child: upgradeC.isSubmitting.value
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Text(
+                                "Kirim",
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                      );
+                    }),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildDetailRow(String label, String value) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(color: Colors.grey)),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
+          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 14)),
+          Text(
+            value,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRiwayatCard(UpgradeModel item) {
+    Color statusColor = Colors.orange;
+    if (item.status == 'disetujui') statusColor = Colors.green;
+    if (item.status == 'ditolak') statusColor = Colors.red;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.grey[200]!),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.paketBaru,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                "Lama: ${item.paketLama}",
+                style: const TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+            ],
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: statusColor.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              item.status.toUpperCase(),
+              style: TextStyle(
+                color: statusColor,
+                fontWeight: FontWeight.bold,
+                fontSize: 11,
+              ),
+            ),
+          ),
         ],
       ),
     );
